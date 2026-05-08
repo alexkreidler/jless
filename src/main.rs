@@ -79,13 +79,18 @@ fn main() {
 }
 
 fn print_pretty_printed_input(input: String, data_format: DataFormat) {
-    // Don't try to pretty print YAML input; just pass it through.
     if data_format == DataFormat::Yaml {
         print!("{input}");
         return;
     }
 
-    let flatjson = match flatjson::parse_top_level_json(input) {
+    let json_input = if data_format == DataFormat::Jsonl {
+        preprocess_jsonl(&input)
+    } else {
+        input
+    };
+
+    let flatjson = match flatjson::parse_top_level_json(json_input) {
         Ok(flatjson) => flatjson,
         Err(err) => {
             eprintln!("Unable to parse input: {err:?}");
@@ -123,6 +128,58 @@ fn get_input_and_filename(opt: &Opt) -> io::Result<(String, String)> {
     Ok((input_string, filename))
 }
 
+fn preprocess_jsonl(input: &str) -> String {
+    input
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_preprocess_jsonl_filters_blank_lines() {
+        let input = "{\"a\":1}\n\n{\"b\":2}\n  \n{\"c\":3}\n";
+        assert_eq!(preprocess_jsonl(input), "{\"a\":1}\n{\"b\":2}\n{\"c\":3}");
+    }
+
+    #[test]
+    fn test_preprocess_jsonl_single_line() {
+        assert_eq!(preprocess_jsonl("{\"a\":1}\n"), "{\"a\":1}");
+    }
+
+    #[test]
+    fn test_preprocess_jsonl_empty_input() {
+        assert_eq!(preprocess_jsonl(""), "");
+        assert_eq!(preprocess_jsonl("\n\n"), "");
+    }
+
+    #[test]
+    fn test_jsonl_parses_as_valid_json() {
+        let input = preprocess_jsonl("{\"a\":1}\n{\"b\":2}\n");
+        assert!(flatjson::parse_top_level_json(input).is_ok());
+    }
+
+    #[test]
+    fn test_determine_data_format_jsonl_extension() {
+        assert_eq!(
+            determine_data_format(None, "data.jsonl"),
+            DataFormat::Jsonl
+        );
+    }
+
+    #[test]
+    fn test_determine_data_format_explicit_overrides_extension() {
+        assert_eq!(
+            determine_data_format(Some(DataFormat::Jsonl), "data.json"),
+            DataFormat::Jsonl
+        );
+    }
+}
+
 fn determine_data_format(format: Option<DataFormat>, filename: &str) -> DataFormat {
     format.unwrap_or_else(|| {
         match std::path::Path::new(filename)
@@ -130,6 +187,7 @@ fn determine_data_format(format: Option<DataFormat>, filename: &str) -> DataForm
             .and_then(std::ffi::OsStr::to_str)
         {
             Some("yml") | Some("yaml") => DataFormat::Yaml,
+            Some("jsonl") => DataFormat::Jsonl,
             _ => DataFormat::Json,
         }
     })
