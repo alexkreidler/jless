@@ -7,6 +7,7 @@ use crate::viewer::Mode;
 #[derive(PartialEq, Eq, Copy, Clone, Debug, ValueEnum)]
 pub enum DataFormat {
     Json,
+    Jsonl,
     Yaml,
 }
 
@@ -75,6 +76,10 @@ pub struct Opt {
     #[arg(long = "json", group = "data-format", display_order = 1000)]
     pub json: bool,
 
+    /// Parse input as JSON Lines (one JSON value per line), regardless of file extension.
+    #[arg(long = "jsonl", group = "data-format", display_order = 1000)]
+    pub jsonl: bool,
+
     /// Parse input as YAML, regardless of file extension.
     #[arg(long = "yaml", group = "data-format", display_order = 1000)]
     pub yaml: bool,
@@ -84,6 +89,8 @@ impl Opt {
     pub fn data_format(&self) -> Option<DataFormat> {
         if self.json {
             Some(DataFormat::Json)
+        } else if self.jsonl {
+            Some(DataFormat::Jsonl)
         } else if self.yaml {
             Some(DataFormat::Yaml)
         } else {

@@ -144,6 +144,14 @@ impl App {
     fn parse_input(data: String, data_format: DataFormat) -> Result<flatjson::FlatJson, String> {
         match data_format {
             DataFormat::Json => flatjson::parse_top_level_json(data),
+            DataFormat::Jsonl => {
+                let preprocessed = data
+                    .lines()
+                    .filter(|line| !line.trim().is_empty())
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                flatjson::parse_top_level_json(preprocessed)
+            }
             DataFormat::Yaml => flatjson::parse_top_level_yaml(data),
         }
     }
